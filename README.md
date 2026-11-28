@@ -2,6 +2,18 @@
 
 ASP.NET Core Web API cho ASM 1 môn GAM106. API hỗ trợ đăng ký, đăng nhập bằng JWT và quản lý nhân vật riêng của tài khoản.
 
+## Hướng dẫn cấu hình và chạy dự án
+
+### 1. Chuẩn bị Database
+- Đảm bảo máy đã cài đặt và đang chạy **MySQL Server** (cổng mặc định `3306`).
+- Import file `.sql` (nếu có) hoặc chạy lệnh migration để tạo database `game_asm1`.
+
+### 2. Cấu hình biến môi trường (PowerShell)
+Mở terminal (PowerShell) tại thư mục gốc của dự án và chạy các lệnh sau để thiết lập chuỗi kết nối MySQL và JWT Secret Key (thay `Password=241227` bằng mật khẩu MySQL trên máy của thầy/cô nếu khác):
+
+```powershell
+$env:ConnectionStrings__Default="Server=127.0.0.1;Port=3306;Database=game_asm1;User=root;Password=241227;"
+$env:Jwt__Key="my_local_jwt_secret_key_for_testing_123456"
 ## Công nghệ
 
 - .NET 10 / ASP.NET Core Web API
