@@ -9,7 +9,8 @@ namespace GameApi.Controllers;
 
 [ApiController]
 [Route("api/characters")]
-public sealed class CharactersController(CharacterService characterService, ILogger<CharactersController> logger) : ControllerBase
+[Authorize]
+public sealed class CharactersController(CharacterService characterService) : ControllerBase
 {
     private int? GetCurrentAccountId()
     {
@@ -18,9 +19,7 @@ public sealed class CharactersController(CharacterService characterService, ILog
                  ?? User.FindFirstValue("sub")
                  ?? User.FindFirstValue("id");
 
-        if (int.TryParse(idStr, out var id))
-            return id;
-        return null;
+        return int.TryParse(idStr, out var id) ? id : null;
     }
 
     [HttpGet]
@@ -45,7 +44,7 @@ public sealed class CharactersController(CharacterService characterService, ILog
             return Unauthorized(new { message = "Phiên đăng nhập không hợp lệ hoặc đã hết hạn." });
 
         var character = await characterService.GetByIdAsync(accountId.Value, id);
-        return character is null ? NotFound(new { message = "Không tìm thấy nhân vật." }) : Ok(character);
+        return character is null ? NotFound(new { message = "Không tìm thấy nhân vật của bạn" }) : Ok(character);
     }
 
     [HttpPost]
@@ -64,27 +63,11 @@ public sealed class CharactersController(CharacterService characterService, ILog
         if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length < 2 || request.Name.Trim().Length > 50)
             return BadRequest(new { message = "Tên nhân vật phải từ 2 đến 50 ký tự." });
 
-        if (request.Class != "Warrior" && request.Class != "Mage" && request.Class != "Archer")
-            return BadRequest(new { message = "Lớp nhân vật không hợp lệ. Chỉ chấp nhận: Warrior, Mage, Archer." });
+        var character = await characterService.CreateAsync(accountId.Value, request);
+        if (character is null)
+            return BadRequest(new { message = "Lớp nhân vật không tồn tại" });
 
-        try
-        {
-            var character = await characterService.CreateAsync(accountId.Value, request);
-            if (character is null)
-                return Unauthorized(new { message = "Tài khoản không tồn tại hoặc phiên đăng nhập hết hạn." });
-
-            return StatusCode(StatusCodes.Status201Created, character);
-        }
-        catch (Microsoft.EntityFrameworkCore.DbUpdateException ex)
-        {
-            logger.LogError(ex, "Database update error while creating character for account {AccountId}", accountId);
-            return BadRequest(new { message = "Lỗi cơ sở dữ liệu khi tạo nhân vật. Vui lòng kiểm tra lại thông tin." });
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Unexpected error while creating character for account {AccountId}", accountId);
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = $"Lỗi máy chủ nội bộ: {ex.Message}" });
-        }
+        return StatusCode(StatusCodes.Status201Created, character);
     }
 
     [HttpPut("{id:int}")]
@@ -96,8 +79,8 @@ public sealed class CharactersController(CharacterService characterService, ILog
         if (accountId is null)
             return Unauthorized(new { message = "Phiên đăng nhập không hợp lệ hoặc đã hết hạn." });
 
-        if (request is null)
-            return BadRequest(new { message = "Dữ liệu yêu cầu không hợp lệ." });
+        if (request is null || string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length < 2 || request.Name.Trim().Length > 50)
+            return BadRequest(new { message = "Tên nhân vật phải từ 2 đến 50 ký tự." });
 
         var character = await characterService.UpdateAsync(accountId.Value, id, request);
         return character is null
@@ -120,5 +103,25 @@ public sealed class CharactersController(CharacterService characterService, ILog
             return NotFound(new { message = "Không tìm thấy nhân vật của bạn" });
 
         return NoContent();
+    }
+
+    [HttpPost("{id:int}/level-up")]
+    [ProducesResponseType<CharacterResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> LevelUp(int id)
+    {
+        var accountId = GetCurrentAccountId();
+        if (accountId is null)
+            return Unauthorized(new { message = "Phiên đăng nhập không hợp lệ hoặc đã hết hạn." });
+
+        var (response, error) = await characterService.LevelUpAsync(accountId.Value, id);
+        if (error == "NotFound")
+            return NotFound(new { message = "Không tìm thấy nhân vật của bạn" });
+
+        if (error == "MaxLevel")
+            return Conflict(new { message = "Nhân vật đã đạt cấp tối đa (100)" });
+
+        return Ok(response);
     }
 }

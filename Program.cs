@@ -28,13 +28,15 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 var connectionString = builder.Configuration.GetConnectionString("Default")
-    ?? throw new InvalidOperationException("ConnectionStrings:Default is not configured. Run .\\run-local.ps1 or set ConnectionStrings__Default in the API process environment.");
+    ?? throw new InvalidOperationException("ConnectionStrings:Default is not configured.");
 if (string.IsNullOrEmpty(new MySqlConnector.MySqlConnectionStringBuilder(connectionString).Password))
-    throw new InvalidOperationException("MySQL password is missing. Run .\\run-local.ps1 or set ConnectionStrings__Default in the API process environment.");
+    throw new InvalidOperationException("MySQL password is missing.");
 var serverVersion = new MySqlServerVersion(new Version(8, 0, 0));
 builder.Services.AddDbContext<AppDbContext>(options => options.UseMySql(connectionString, serverVersion));
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<CharacterService>();
+builder.Services.AddScoped<TopupService>();
+builder.Services.AddScoped<AdminService>();
 
 var jwtKey = builder.Configuration["Jwt:Key"] ?? throw new InvalidOperationException("Set Jwt__Key using user-secrets or an environment variable.");
 if (Encoding.UTF8.GetByteCount(jwtKey) < 32)
@@ -64,6 +66,15 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();
+    var authService = scope.ServiceProvider.GetRequiredService<AuthService>();
+    await authService.EnsureAdminAsync();
+}
+
 app.UseSwagger();
 app.UseSwaggerUI();
 app.UseCors("fe");

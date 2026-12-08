@@ -4,3 +4,8 @@ obj/
 .vscode/
 *.user
 *.suo
+
+# Local configuration files with secrets
+appsettings.Local.json
+appsettings.Development.json
+*.local.json
